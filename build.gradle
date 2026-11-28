@@ -1,5 +1,8 @@
 plugins {
     id 'java'
+    // 4.2.0 (PR Dependabot #3): BOM mang OpenTelemetry 1.68.0, vá GHSA-ccrj-gw8r-854m (CPU bậc hai khi parse W3C
+    // tracestate, cần >= 1.67.0). Bản patch 4.1.3 vẫn ghim 1.62.0. Chọn lên minor thay cho đè opentelemetry.version
+    // trên 4.1.x: Micrometer Tracing 1.8.0 trong BOM 4.2.0 build trên đúng OTel 1.68.0, không có dòng đè phải nhớ gỡ.
     id 'org.springframework.boot' version '4.2.0'
     id 'io.spring.dependency-management' version '1.1.7'
 }
@@ -40,17 +43,18 @@ dependencies {
     // Flyway 10+ tách hỗ trợ từng loại DB ra module riêng; thiếu module này thì Flyway báo không hỗ trợ PostgreSQL.
     implementation 'org.flywaydb:flyway-database-postgresql'
 
-    // UUIDv7 (G0-26, quyết định Q2 trong ticket). Không có trong BOM của Boot 4.1.2 (đã kiểm), nên ghi version.
+    // UUIDv7 (G0-26, quyết định Q2 trong ticket). Không có trong BOM của Boot 4.2.0 (đã kiểm), nên ghi version.
     // Dependabot nâng được vì version nằm ngay trong build.gradle.
     implementation 'com.fasterxml.uuid:java-uuid-generator:5.2.0'
 
     // Registry Prometheus (G0-30): Micrometer ghi metric ra /actuator/prometheus cho Prometheus scrape (pull).
-    // Version theo BOM Boot 4.1.2 (Micrometer 1.17.2). runtimeOnly như Initializr sinh: code không import
+    // Version theo BOM Boot 4.2.0 (Micrometer 1.18.0). runtimeOnly như Initializr sinh: code không import
     // io.micrometer.prometheusmetrics.*, chỉ Boot tự cấu hình registry khi thấy jar trên classpath.
     runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
     // Span và timer cho mỗi truy vấn JDBC (G0-30 bước 4): bọc DataSource bằng proxy, mở Micrometer Observation
-    // cho connection/query. Chọn thay cho opentelemetry-jdbc: không cần code, POM 2.3.1 build trên Boot 4.1.2,
-    // không phải ghim bản -alpha khớp OTel API của Boot (observability.md). Boot BOM không quản lý, nên ghi version.
+    // cho connection/query. Chọn thay cho opentelemetry-jdbc: không cần code, POM 2.3.1 build trên Boot 4.1.2 (test
+    // xanh trên 4.2.0), không phải ghim bản -alpha khớp OTel API của Boot (observability.md). Boot BOM không quản lý,
+    // nên ghi version.
     implementation 'net.ttddyy.observation:datasource-micrometer-spring-boot:2.3.1'
     // Thuộc tính db.* theo semconv OTel (db.system.name, db.query.text, tên span "INSERT greeting SELECT").
     // Starter khai báo module này là TÙY CHỌN; thiếu nó thì auto-config semconv (@ConditionalOnClass) tắt mà không báo.
@@ -59,7 +63,7 @@ dependencies {
     // Driver pgjdbc; runtimeOnly vì code chỉ nói với DataSource, không import org.postgresql.*.
     runtimeOnly 'org.postgresql:postgresql'
     testImplementation 'org.springframework.boot:spring-boot-starter-actuator-test'
-    // InMemorySpanExporter cho test span (G0-30). Version theo BOM Boot 4.1.2 (OpenTelemetry 1.62.0).
+    // InMemorySpanExporter cho test span (G0-30). Version theo BOM Boot 4.2.0 (OpenTelemetry 1.68.0).
     // KHÔNG dùng spring-boot-starter-opentelemetry-test dù lệch quy ước "test starter đi cùng starter": starter đó kéo
     // spring-boot-micrometer-tracing-test, đặt management.tracing.export.enabled=false cho mọi context test không có
     // @AutoConfigureTracing, nên traceparent bị bỏ qua (đã đo: vỡ ProblemDetailsTests và test exemplar).
@@ -73,7 +77,7 @@ dependencies {
     testImplementation 'org.springframework.boot:spring-boot-starter-security-oauth2-resource-server-test'
     // Container là @Bean, Spring Boot quản vòng đời; dùng lại được cho bootTestRun (bước 8).
     testImplementation 'org.springframework.boot:spring-boot-testcontainers'
-    // Testcontainers 2.x (2.0.5 theo BOM Boot 4.1.2): artifact đổi tên thành testcontainers-<module>.
+    // Testcontainers 2.x (2.0.5 theo BOM Boot 4.2.0): artifact đổi tên thành testcontainers-<module>.
     testImplementation 'org.testcontainers:testcontainers-postgresql'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
