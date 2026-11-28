@@ -21,8 +21,11 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
@@ -30,12 +33,16 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 // G0-30 bước 3 (N12): span rời khỏi pod qua OTLP HTTP và mang danh tính service.name/service.namespace.
 // RANDOM_PORT: span HTTP server do filter MVC tạo trên Tomcat thật, đúng đường request trên lab.
 // TestJwtConfiguration để bước 4 gọi /greetings có token trong cùng context.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import({TestcontainersConfiguration.class, TestJwtConfiguration.class, TestSpanExporterConfiguration.class})
+// Bắt stdout để nối dòng log của request với trace của nó (bước 8). Không đổi khóa cache context.
+@ExtendWith(OutputCaptureExtension.class)
 class TracingExportTests {
 
     record OtlpRequest(String method, String path, String contentType, byte[] body) {}
@@ -142,7 +149,7 @@ class TracingExportTests {
     }
 
     @Test
-    void greetingInsertIsDbSpanInsideHttpServerSpan() throws InterruptedException {
+    void greetingInsertIsDbSpanInsideHttpServerSpan(CapturedOutput output) throws InterruptedException {
         // Tên có dấu như dữ liệu thật: nếu span ghi giá trị tham số, chuỗi này sẽ lọt vào Tempo.
         String name = "Đức";
         RestTestClient.bindToServer().baseUrl("http://localhost:" + serverPort).build()
@@ -178,6 +185,13 @@ class TracingExportTests {
                 .doesNotContain(name);
         // Chỉ connection và query: span result-set nhân số span lên mà không thêm thông tin cho câu insert ... returning.
         assertThat(clientSpanNames).doesNotContain("result-set");
+
+        // Dòng log của request mang đúng traceId của trace này: LogQL | trace_id="<id>" trên Loki ra dòng này, và từ
+        // dòng log mở được trace (derived field trace_id, G0-14). Không chứa name: dữ liệu người dùng không vào log (N11).
+        String logLine = output.getOut().lines().filter(l -> l.contains("Greeting created")).findFirst().orElseThrow();
+        JsonNode log = JsonMapper.shared().readTree(logLine);
+        assertThat(log.path("traceId").asString()).isEqualTo(server.getTraceId());
+        assertThat(logLine).doesNotContain(name);
     }
 
     // Đi ngược parentSpanId tới gốc. Set.add trả false khi gặp lại id, nên vòng lặp không thể chạy mãi.
