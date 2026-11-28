@@ -50,6 +50,15 @@ spring:
     virtual:
       enabled: true
 
+  datasource:
+    hikari:
+      # Tên pool cố định (G0-30). Pool mang tên tự sinh HikariPool-N thì datasource-micrometer (DefaultDataSourceNameResolver)
+      # gọi getConnection().getCatalog() lúc khởi động để đặt tên: pool mở sớm, Hikari lấp tới minimumIdle trong nền.
+      # Job migrate (role hello_migrator, CONNECTION LIMIT 2) lỗi "too many connections" vì pool chiếm chỗ của Flyway
+      # (đo trên lab 2026-11-28; MigrateProfileTests kiểm pool chưa chạy). Tên cũng là nhãn pool của hikaricp_* và
+      # jdbc.datasource.name: ổn định qua mỗi lần khởi động, dashboard không phụ thuộc số thứ tự.
+      pool-name: hello
+
 logging:
   structured:
     format:

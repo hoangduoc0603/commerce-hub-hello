@@ -4,6 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.ResultSet;
 
+import javax.sql.DataSource;
+
+import com.zaxxer.hikari.HikariDataSource;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
@@ -32,6 +36,14 @@ class MigrateProfileTests {
                 // Có web server thì context là WebServerApplicationContext. Không phải nghĩa là không mở cổng nào,
                 // kể cả cổng Actuator 8081 (management server chỉ chạy khi có web server).
                 assertThat(context).isNotInstanceOf(WebServerApplicationContext.class);
+                // Pool Hikari của runtime chưa mở kết nối nào (G0-30): role hello_migrator chỉ có CONNECTION LIMIT 2.
+                // Thư viện nào gọi getConnection() lúc khởi động (datasource-micrometer làm vậy khi pool mang tên tự sinh
+                // HikariPool-N) thì Hikari lấp tới minimumIdle trong nền, chiếm chỗ của Flyway: Job trên lab lỗi
+                // "too many connections for role hello_migrator". Trên Mac Flyway thường thắng cuộc đua, nên kiểm thẳng
+                // trạng thái pool thay vì chờ lỗi kết nối.
+                assertThat(context.getBean(DataSource.class).unwrap(HikariDataSource.class).isRunning())
+                        .as("pool Hikari đã khởi động trong profile migrate")
+                        .isFalse();
             }
 
             // Flyway đã chạy: đọc lịch sử bằng superuser "test" của container.
