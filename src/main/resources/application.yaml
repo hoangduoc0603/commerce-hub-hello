@@ -85,7 +85,8 @@ management:
       # Head sampling 100% (observability.md, N12): Problem Details luôn trả traceId (G0-28), nên mọi trace phải có
       # trên Tempo. Mặc định của Boot là 0.1: khoảng 9/10 traceId không tìm thấy. Chỉ áp cho trace bắt đầu ở hello;
       # request mang traceparent theo cờ sample của bên gọi (sampler parent_based_trace_id_ratio).
-      # Đổi theo môi trường bằng env MANAGEMENT_TRACING_SAMPLING_PROBABILITY (k6 bước 11 đo 1.0 với 0.0).
+      # Đổi theo môi trường bằng env MANAGEMENT_TRACING_SAMPLING_PROBABILITY. Chi phí 1.0 so với không sample đo ở G0-30
+      # bước 11 (docs/experiments/2026-11-g0-30-tracing-cost.md): nằm trong nhiễu ở 50 req/s.
       probability: 1.0
   otlp:
     metrics:

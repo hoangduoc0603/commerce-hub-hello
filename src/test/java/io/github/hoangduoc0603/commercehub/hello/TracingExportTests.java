@@ -38,7 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 // G0-30 bước 3 (N12): span rời khỏi pod qua OTLP HTTP và mang danh tính service.name/service.namespace.
 // RANDOM_PORT: span HTTP server do filter MVC tạo trên Tomcat thật, đúng đường request trên lab.
-// TestJwtConfiguration để bước 4 gọi /greetings có token trong cùng context.
+// TestJwtConfiguration để gọi POST /v1/greetings bằng token thật trong cùng context (span JDBC, dòng log).
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import({TestcontainersConfiguration.class, TestJwtConfiguration.class, TestSpanExporterConfiguration.class})
 // Bắt stdout để nối dòng log của request với trace của nó (bước 8). Không đổi khóa cache context.
@@ -104,9 +104,22 @@ class TracingExportTests {
         collectorRequests.clear();
     }
 
+    RestTestClient client() {
+        return RestTestClient.bindToServer().baseUrl("http://localhost:" + serverPort).build();
+    }
+
     void get(String path) {
-        RestTestClient.bindToServer().baseUrl("http://localhost:" + serverPort).build()
-                .get().uri(path).exchange().expectStatus().isOk();
+        client().get().uri(path).exchange().expectStatus().isOk();
+    }
+
+    // Tạo lời chào qua đúng đường của lab: Tomcat thật, Security với token ký thật, INSERT qua PgBouncer.
+    void createGreeting(String name) {
+        client().post().uri("/v1/greetings")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwts.valid())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("""
+                        {"name": "%s"}""".formatted(name))
+                .exchange().expectStatus().isCreated();
     }
 
     // Span server kết thúc khi filter MVC đóng Observation, có thể SAU lúc client đã nhận response.
@@ -126,7 +139,7 @@ class TracingExportTests {
     }
 
     @Test
-    void serverSpanCarriesResourceAttributes() throws InterruptedException {
+    void N12_serverSpanCarriesResourceAttributes() throws InterruptedException {
         get("/livez");
         SpanData span = serverSpan();
         // Resource gắn cho cả SDK, không cho từng span: Tempo lọc theo service.name, Grafana gom theo service.namespace.
@@ -136,7 +149,7 @@ class TracingExportTests {
     }
 
     @Test
-    void spansAreExportedToCollectorOverOtlpHttp() throws InterruptedException {
+    void N12_spansAreExportedToCollectorOverOtlpHttp() throws InterruptedException {
         get("/livez");
         // Chờ span có trong bộ nhớ: forceFlush đã chạy, nên exporter OTLP cũng đã gửi lô của nó.
         serverSpan();
@@ -149,16 +162,10 @@ class TracingExportTests {
     }
 
     @Test
-    void greetingInsertIsDbSpanInsideHttpServerSpan(CapturedOutput output) throws InterruptedException {
+    void N12_greetingInsertIsDbSpanInsideHttpServerSpan() throws InterruptedException {
         // Tên có dấu như dữ liệu thật: nếu span ghi giá trị tham số, chuỗi này sẽ lọt vào Tempo.
         String name = "Đức";
-        RestTestClient.bindToServer().baseUrl("http://localhost:" + serverPort).build()
-                .post().uri("/v1/greetings")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwts.valid())
-                .contentType(MediaType.APPLICATION_JSON)
-                .body("""
-                        {"name": "%s"}""".formatted(name))
-                .exchange().expectStatus().isCreated();
+        createGreeting(name);
 
         // Span DB kết thúc TRƯỚC span server, nên có span server trong bộ nhớ là đã có đủ span DB.
         SpanData server = serverSpan();
@@ -185,6 +192,13 @@ class TracingExportTests {
                 .doesNotContain(name);
         // Chỉ connection và query: span result-set nhân số span lên mà không thêm thông tin cho câu insert ... returning.
         assertThat(clientSpanNames).doesNotContain("result-set");
+    }
+
+    @Test
+    void N12_N11_greetingLogLineCarriesTraceIdButNotName(CapturedOutput output) throws InterruptedException {
+        String name = "Đức";
+        createGreeting(name);
+        SpanData server = serverSpan();
 
         // Dòng log của request mang đúng traceId của trace này: LogQL | trace_id="<id>" trên Loki ra dòng này, và từ
         // dòng log mở được trace (derived field trace_id, G0-14). Không chứa name: dữ liệu người dùng không vào log (N11).

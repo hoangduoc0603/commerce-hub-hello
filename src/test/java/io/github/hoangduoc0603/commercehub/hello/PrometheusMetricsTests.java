@@ -31,7 +31,7 @@ class PrometheusMetricsTests {
     }
 
     @Test
-    void httpServerRequestsArePublishedAsHistogram() {
+    void N12_httpServerRequestsArePublishedAsHistogram() {
         // /livez mở không cần token (SecurityConfig), đủ để Timer http.server.requests có một lần đo.
         on(serverPort).get().uri("/livez").exchange().expectStatus().isOk();
 
@@ -48,7 +48,7 @@ class PrometheusMetricsTests {
     }
 
     @Test
-    void histogramBucketCarriesExemplarOfSampledTrace() {
+    void N12_histogramBucketCarriesExemplarOfSampledTrace() {
         // traceparent cờ 01: bên gọi đã quyết sample, sampler parent-based theo nên trace chắc chắn được giữ.
         // Biết trước trace-id thì kiểm được exemplar trỏ ĐÚNG trace của request, không chỉ "có một exemplar nào đó".
         String traceId = "4bf92f3577b34da6a3ce929d0e0e4736";

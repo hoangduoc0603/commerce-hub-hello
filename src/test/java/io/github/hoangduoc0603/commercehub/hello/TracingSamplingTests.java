@@ -20,7 +20,7 @@ class TracingSamplingTests {
     Tracer tracer;
 
     @Test
-    void everyRootSpanIsSampled() {
+    void N12_everyRootSpanIsSampled() {
         // Span gốc: không có span hiện tại và không có traceparent, nên sampler parent-based tung xúc xắc theo
         // management.tracing.sampling.probability. KHÔNG kiểm bằng HTTP kèm traceparent cờ 01: request đó luôn được
         // sample (theo bên gọi), test xanh cả ở mức 0.1 và không chứng minh gì.

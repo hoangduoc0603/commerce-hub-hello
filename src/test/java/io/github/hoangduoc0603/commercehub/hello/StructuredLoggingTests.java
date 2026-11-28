@@ -30,7 +30,7 @@ class StructuredLoggingTests {
     Tracer tracer;
 
     @Test
-    void logLineIsEcsJsonWithTraceIdAtRoot(CapturedOutput output) {
+    void N12_logLineIsEcsJsonWithTraceIdAtRoot(CapturedOutput output) {
         // Mở span và đặt làm span hiện tại: listener của Micrometer Tracing ghi traceId/spanId vào MDC,
         // giống hệt lúc filter MVC mở span server cho một request.
         Span span = tracer.nextSpan().name("logging-probe").start();
