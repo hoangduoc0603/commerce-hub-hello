@@ -50,13 +50,34 @@ spring:
     virtual:
       enabled: true
 
+logging:
+  structured:
+    format:
+      # JSON ECS một dòng ra stdout (observability.md, mục Log có cấu trúc). Collector (G0-14) parse dòng bắt đầu bằng "{",
+      # lấy traceId/spanId (cặp MDC, phẳng ở gốc) làm trường trace; Loki lưu trace_id là structured metadata.
+      # Stack trace nằm trong error.stack_trace cùng dòng, nên một exception là một log record, không bị cắt theo dòng.
+      # Áp cả bootTestRun và test: đọc ở máy bằng jq.
+      console: ecs
+
 management:
+  opentelemetry:
+    # Danh tính của mọi span (và log OTLP nếu sau này bật): observability.md yêu cầu đặt tường minh.
+    # Ở đây chỉ hai khóa giống nhau ở mọi môi trường; service.version (bước 6, chart) và
+    # deployment.environment.name (bước 7, values lab) thêm theo môi trường.
+    # Giá trị ở đây thắng OTEL_RESOURCE_ATTRIBUTES cùng khóa (OpenTelemetryResourceAttributes, Boot 4.1.2).
+    resource-attributes:
+      # Boot tự lấy spring.application.name nếu bỏ trống, nhưng tài liệu không hứa điều đó; placeholder giữ tên ở một chỗ.
+      # Phải trùng service_name mà Collector suy cho log (G0-14), để từ trace mở được log và ngược lại.
+      service.name: ${spring.application.name}
+      # Bỏ trống thì Collector (k8sattributes) điền tên namespace K8s ("hello"): sai khi G1 có nhiều service.
+      service.namespace: commerce-hub
   tracing:
-    export:
-      otlp:
-        # Không gửi span tới Collector cho tới G0-30. KHÔNG dùng management.tracing.export.enabled: Boot 4.1 ghi
-        # property đó là "export and propagate"; đặt false thì traceparent gửi vào bị bỏ qua (đã đo, G0-28).
-        enabled: false
+    sampling:
+      # Head sampling 100% (observability.md, N12): Problem Details luôn trả traceId (G0-28), nên mọi trace phải có
+      # trên Tempo. Mặc định của Boot là 0.1: khoảng 9/10 traceId không tìm thấy. Chỉ áp cho trace bắt đầu ở hello;
+      # request mang traceparent theo cờ sample của bên gọi (sampler parent_based_trace_id_ratio).
+      # Đổi theo môi trường bằng env MANAGEMENT_TRACING_SAMPLING_PROBABILITY (k6 bước 11 đo 1.0 với 0.0).
+      probability: 1.0
   otlp:
     metrics:
       export:
@@ -69,3 +90,33 @@ management:
     health:
       probes:
         add-additional-paths: true
+
+  endpoints:
+    web:
+      exposure:
+        # Chỉ hai endpoint cần thiết: health (probe, ticket 21) và prometheus (ServiceMonitor, G0-30).
+        # Cổng 8081 không bắt token (SecurityConfig) và chưa có NetworkPolicy (hoãn G7): KHÔNG dùng "*",
+        # vì heapdump, env, configprops sẽ mở cho mọi pod trong cụm, mà heap chứa mật khẩu DB và token.
+        include: health,prometheus
+
+  metrics:
+    distribution:
+      percentiles-histogram:
+        # Khóa là tiền tố tên meter (dạng Micrometer, có dấu chấm), giá trị true: publish bucket _bucket{le=...}.
+        # Cần cho p99 của SLO (N1, N9) tính bằng histogram_quantile trên nhiều pod (observability.md).
+        # Mặc định 69 bucket (1 ms → 30 s) mỗi tổ hợp nhãn; ngân sách 5 000 series/pod kiểm ở bước 9.
+        http.server.requests: true
+
+# Span JDBC (G0-30 bước 4): datasource-micrometer. Chuẩn: docs/standards/observability.md (repo docs).
+jdbc:
+  # Mặc định là connection, query, fetch (result-set), keys. Giữ connection (thời gian chờ và giữ connection của pool:
+  # nhận ra pool hay PgBouncer cạn) và query (câu SQL). Bỏ fetch: mỗi câu thêm một span mà không thêm thông tin.
+  includes: connection, query
+  opentelemetry:
+    metrics:
+      # Module semconv còn sinh histogram db.client.operation.duration, nhãn theo từng câu (db.query.summary)
+      # và cổng nguồn: tăng cardinality với mỗi câu SQL mới. Timer jdbc_query_seconds và hikaricp_* đã đủ cho
+      # dashboard (bước 10). Span semconv vẫn bật.
+      enabled: false
+  # KHÔNG bật jdbc.datasource-proxy.include-parameter-values: giá trị tham số (tên, sau này địa chỉ người mua)
+  # sẽ nằm trong span trên Tempo.

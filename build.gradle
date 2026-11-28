@@ -44,9 +44,26 @@ dependencies {
     // Dependabot nâng được vì version nằm ngay trong build.gradle.
     implementation 'com.fasterxml.uuid:java-uuid-generator:5.2.0'
 
+    // Registry Prometheus (G0-30): Micrometer ghi metric ra /actuator/prometheus cho Prometheus scrape (pull).
+    // Version theo BOM Boot 4.1.2 (Micrometer 1.17.2). runtimeOnly như Initializr sinh: code không import
+    // io.micrometer.prometheusmetrics.*, chỉ Boot tự cấu hình registry khi thấy jar trên classpath.
+    runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
+    // Span và timer cho mỗi truy vấn JDBC (G0-30 bước 4): bọc DataSource bằng proxy, mở Micrometer Observation
+    // cho connection/query. Chọn thay cho opentelemetry-jdbc: không cần code, POM 2.3.1 build trên Boot 4.1.2,
+    // không phải ghim bản -alpha khớp OTel API của Boot (observability.md). Boot BOM không quản lý, nên ghi version.
+    implementation 'net.ttddyy.observation:datasource-micrometer-spring-boot:2.3.1'
+    // Thuộc tính db.* theo semconv OTel (db.system.name, db.query.text, tên span "INSERT greeting SELECT").
+    // Starter khai báo module này là TÙY CHỌN; thiếu nó thì auto-config semconv (@ConditionalOnClass) tắt mà không báo.
+    // Kéo theo JSqlParser 5.3 để tách thao tác và tên bảng từ SQL.
+    implementation 'net.ttddyy.observation:datasource-micrometer-opentelemetry:2.3.1'
     // Driver pgjdbc; runtimeOnly vì code chỉ nói với DataSource, không import org.postgresql.*.
     runtimeOnly 'org.postgresql:postgresql'
     testImplementation 'org.springframework.boot:spring-boot-starter-actuator-test'
+    // InMemorySpanExporter cho test span (G0-30). Version theo BOM Boot 4.1.2 (OpenTelemetry 1.62.0).
+    // KHÔNG dùng spring-boot-starter-opentelemetry-test dù lệch quy ước "test starter đi cùng starter": starter đó kéo
+    // spring-boot-micrometer-tracing-test, đặt management.tracing.export.enabled=false cho mọi context test không có
+    // @AutoConfigureTracing, nên traceparent bị bỏ qua (đã đo: vỡ ProblemDetailsTests và test exemplar).
+    testImplementation 'io.opentelemetry:opentelemetry-sdk-testing'
     // Test starter đi cùng starter (quy ước Boot 4).
     testImplementation 'org.springframework.boot:spring-boot-starter-flyway-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-jdbc-test'
