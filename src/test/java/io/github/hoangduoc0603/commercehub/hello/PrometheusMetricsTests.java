@@ -43,6 +43,8 @@ class PrometheusMetricsTests {
         // Có _bucket mới tính được p99 phía server (histogram_quantile), gộp được giữa các pod.
         // Chỉ có _count/_sum/_max thì chỉ ra trung bình và max. Có "{" để không khớp nhầm dòng # HELP / # TYPE.
         assertThat(body).contains("http_server_requests_seconds_bucket{");
+        // Request đang chạy (LongTaskTimer http.server.requests.active) không cần bucket: tắt để khỏi tốn series.
+        assertThat(body).doesNotContain("http_server_requests_active_seconds_bucket{");
     }
 
     @Test

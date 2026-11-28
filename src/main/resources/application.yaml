@@ -115,6 +115,9 @@ management:
         # Cần cho p99 của SLO (N1, N9) tính bằng histogram_quantile trên nhiều pod (observability.md).
         # Mặc định 69 bucket (1 ms → 30 s) mỗi tổ hợp nhãn; ngân sách 5 000 series/pod kiểm ở bước 9.
         http.server.requests: true
+        # Khóa khớp theo TIỀN TỐ: dòng trên cũng bật bucket cho LongTaskTimer http.server.requests.active (request đang
+        # chạy), 58 series trên lab mà không panel nào dùng. Khóa cụ thể hơn thắng (G0-30 bước 10).
+        http.server.requests.active: false
 
 # Span JDBC (G0-30 bước 4): datasource-micrometer. Chuẩn: docs/standards/observability.md (repo docs).
 jdbc:
