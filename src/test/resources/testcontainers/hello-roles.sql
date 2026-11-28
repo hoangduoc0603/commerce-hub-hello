@@ -1,5 +1,6 @@
 -- Bốn role và database của hello, chép theo gitops/infra/pg-main/hello.yaml (CR DatabaseRole, Database).
--- Sửa file đó thì sửa file này cùng lúc: test chỉ có giá trị khi quyền giống lab.
+-- Sửa file đó thì sửa file này cùng lúc (và platform/compose/postgres/initdb/20-hello.sql): test chỉ có giá trị khi quyền
+-- giống lab.
 -- Testcontainers chạy script một lần, bằng user superuser "test" của container, trên database "hello".
 -- Mật khẩu là giá trị chỉ dùng cho test (lab dùng SealedSecret).
 

@@ -1,0 +1,59 @@
+# Profile local (G0-32): chạy hello trên Mac với hạ tầng của platform/compose (repo platform, compose/README.md).
+#   ./gradlew bootRun --args='--spring.profiles.active=local,migrate' # Flyway rồi thoát; lại khi có migration mới
+#   ./gradlew bootRun --args='--spring.profiles.active=local'         # runtime, không gửi trace
+#   ./gradlew bootRun --args='--spring.profiles.active=local,obs'     # runtime, gửi trace tới grafana/otel-lgtm (compose --profile obs)
+# Cổng host của compose dùng dải 1xxxx để không trùng port-forward tới lab (lý do ở compose.yaml): sai cổng thì app nối
+# nhầm vào lab. Mật khẩu là giá trị dev, khớp platform/compose/postgres/initdb/20-hello.sql và pgbouncer/userlist.txt.
+spring:
+  # Runtime đi qua PgBouncer transaction bằng hello_app, như pod trên lab đi qua Pooler.
+  datasource:
+    url: jdbc:postgresql://localhost:16432/hello
+    username: hello_app
+    password: hello_app_local
+
+  # Kết nối của Flyway, chỉ dùng khi thêm profile migrate (local,migrate): migrate bật Flyway và trỏ DataSource về đây.
+  # Như Job PreSync của lab (ADR-0020): runtime không migrate, migrate là một lần chạy riêng rồi JVM thoát. Không gộp
+  # vào lúc khởi động runtime cho tiện: chạy profile migrate ở mỗi vòng dev thì lỗi chỉ có ở profile đó (ví dụ G1 thêm
+  # listener Kafka giữ JVM, Job treo tới activeDeadlineSeconds) lộ ra trên Mac trước khi lên lab.
+  # Nối thẳng PostgreSQL (15432), không qua PgBouncer: advisory lock cấp session và SET ROLE cần session cố định.
+  flyway:
+    url: jdbc:postgresql://localhost:15432/hello
+    user: hello_migrator
+    password: hello_migrator_local
+
+  # Keycloak của compose, HTTP, hostname động: issuer là địa chỉ mà client dùng để xin token (localhost:18080).
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:18080/realms/commerce-hub
+          jwk-set-uri: http://localhost:18080/realms/commerce-hub/protocol/openid-connect/certs
+
+management:
+  opentelemetry:
+    resource-attributes:
+      # Lab: values gitops đặt "lab" qua OTEL_RESOURCE_ATTRIBUTES. Trace của Mac không lẫn với lab nếu có ai trỏ nhầm.
+      deployment.environment.name: local
+    tracing:
+      export:
+        otlp:
+          # Collector OTLP HTTP trong grafana/otel-lgtm (compose profile obs).
+          endpoint: http://localhost:4318/v1/traces
+  tracing:
+    export:
+      otlp:
+        # Mặc định tắt exporter: không bật compose profile obs thì không có gì nghe 4318, SDK sẽ log lỗi kết nối mỗi lô
+        # span. Span vẫn được tạo (traceId trong log và Problem Details), chỉ không gửi đi: tương đương exporter none.
+        # Spring profile obs ở document dưới bật lại.
+        enabled: false
+
+---
+spring:
+  config:
+    activate:
+      on-profile: obs
+management:
+  tracing:
+    export:
+      otlp:
+        enabled: true
