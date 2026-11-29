@@ -2,7 +2,7 @@
 # --platform=$BUILDPLATFORM: stage này chạy trên kiến trúc của máy build (arm64 trên Mac, amd64 trên CI).
 # Tách jar không phụ thuộc kiến trúc, nên khi CI build image amd64 (bước 9) stage này không phải
 # chạy dưới giả lập. Trên Mac build native thì $BUILDPLATFORM trùng nền đích, cờ này không đổi gì.
-FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jre-noble@sha256:e3b6f7887a50f20d8f07abf279d8a81a5953fb398a9555bd9edd56b9bd15968c AS extract
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jre-noble@sha256:f3dd0838e69b881cc382237d5901e74ae3705b1056ad964b2e0e523b174fef99 AS extract
 WORKDIR /builder
 # Jar do Gradle build TRƯỚC docker build (container-image.md): Dockerfile không biên dịch.
 COPY build/libs/*.jar application.jar
@@ -11,7 +11,7 @@ RUN java -Djarmode=tools -jar application.jar extract --layers --destination ext
 # ---------- Stage 2: runtime ----------
 # JRE (không phải JDK) trên Ubuntu 24.04, Docker Official Image, ghim digest của image index
 # (đa kiến trúc). Dependabot ecosystem docker mở PR khi digest đổi.
-FROM eclipse-temurin:25-jre-noble@sha256:e3b6f7887a50f20d8f07abf279d8a81a5953fb398a9555bd9edd56b9bd15968c
+FROM eclipse-temurin:25-jre-noble@sha256:f3dd0838e69b881cc382237d5901e74ae3705b1056ad964b2e0e523b174fef99
 
 # User hệ thống với UID/GID số cố định. UID số để kubelet kiểm được runAsNonRoot (tên user thì không);
 # không home, không shell đăng nhập.
