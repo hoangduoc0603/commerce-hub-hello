@@ -3,7 +3,7 @@ plugins {
     // 4.2.0 (PR Dependabot #3): BOM mang OpenTelemetry 1.68.0, vá GHSA-ccrj-gw8r-854m (CPU bậc hai khi parse W3C
     // tracestate, cần >= 1.67.0). Bản patch 4.1.3 vẫn ghim 1.62.0. Chọn lên minor thay cho đè opentelemetry.version
     // trên 4.1.x: Micrometer Tracing 1.8.0 trong BOM 4.2.0 build trên đúng OTel 1.68.0, không có dòng đè phải nhớ gỡ.
-    id 'org.springframework.boot' version '4.2.0'
+    id 'org.springframework.boot' version '4.2.1'
     id 'io.spring.dependency-management' version '1.1.7'
 }
 
@@ -45,7 +45,7 @@ dependencies {
 
     // UUIDv7 (G0-26, quyết định Q2 trong ticket). Không có trong BOM của Boot 4.2.0 (đã kiểm), nên ghi version.
     // Dependabot nâng được vì version nằm ngay trong build.gradle.
-    implementation 'com.fasterxml.uuid:java-uuid-generator:5.2.0'
+    implementation 'com.fasterxml.uuid:java-uuid-generator:5.2.1'
 
     // Registry Prometheus (G0-30): Micrometer ghi metric ra /actuator/prometheus cho Prometheus scrape (pull).
     // Version theo BOM Boot 4.2.0 (Micrometer 1.18.0). runtimeOnly như Initializr sinh: code không import
